@@ -46,15 +46,28 @@ def travel_minutes(model, groups):
     return t
 
 
-def solve_assignment(model, w_elderly=1.0, time_limit=120, verbose=False):
-    """解整數規劃，回傳 (每個 agent 分到的收容所 dict, 結果摘要 dict, groups 表)。"""
+def solve_assignment(model, w_elderly=1.0, max_minutes=None, relax=False,
+                     offset=None, time_limit=120, verbose=False):
+    """解分派模型，回傳 (每個 agent 分到的收容所 dict, 結果摘要 dict, groups 表)。
+
+    w_elderly   65 歲以上的權重（策略 E：大於 1 代表長者的每分鐘比較重要）
+    max_minutes 不允許「offset + 步行時間」超過這個分鐘數的組合（策略 D 的第二階段用）
+    offset      每群的時間位移（分鐘），策略 D 用「最晚出發時間」
+    relax       True = 解線性鬆弛（變數可以是小數），用來讀影子價格。
+                運輸問題的限制式矩陣是全單模（totally unimodular），
+                所以鬆弛後的最佳解本來就是整數，目標值和整數規劃一樣。
+    """
     groups = build_groups(model)
     t = travel_minutes(model, groups)
+    if max_minutes is not None:
+        off = offset or {}
+        t = {g: {j: v for j, v in tg.items() if off.get(g, 0) + v <= max_minutes + 1e-9}
+             for g, tg in t.items()}
     C = model.capacity
     J = range(len(C))
 
     prob = pulp.LpProblem("shelter_assignment", pulp.LpMinimize)
-    y = {(g, j): _int_var(prob, f"y_{g}_{j}") for g in t for j in t[g]}
+    y = {(g, j): _var(prob, f"y_{g}_{j}", relax) for g in t for j in t[g]}
     w = {g: (w_elderly if groups.at[g, "elderly"] else 1.0) for g in t}
 
     # 目標：加權步行時間總和（以 agent 為單位，乘 10 才是「人·分鐘」）
@@ -63,17 +76,14 @@ def solve_assignment(model, w_elderly=1.0, time_limit=120, verbose=False):
     for g in t:
         prob += pulp.lpSum(y[g, j] for j in t[g]) == int(groups.at[g, "n"]), f"assign_{g}"
     # 限制 2：收容所容量
+    cap = {}
     for j in J:
         terms = [y[g, j] for g in t if j in t[g]]
         if terms:
-            prob += pulp.lpSum(terms) <= int(C[j]), f"cap_{j}"
+            cap[j] = f"cap_{j}"
+            prob += pulp.lpSum(terms) <= int(C[j]), cap[j]
 
-    solver = _solver(time_limit, verbose)
-    t0 = time.perf_counter()
-    res = prob.solve(solver)
-    solve_sec = time.perf_counter() - t0
-    # PuLP 3 回傳狀態代碼（整數），PuLP 4 回傳一個結果物件
-    status = pulp.LpStatus[res] if isinstance(res, int) else res.status.name
+    status, solve_sec = _solve(prob, time_limit, verbose)
     if status != "Optimal":
         raise RuntimeError(f"求解失敗：{status}")
 
@@ -93,15 +103,139 @@ def solve_assignment(model, w_elderly=1.0, time_limit=120, verbose=False):
         "constraints": _n_constraints(prob),
         "objective_agent_min": pulp.value(prob.objective),
         "solve_sec": round(solve_sec, 2),
+        "max_walk_min": max(t[g][j] for (g, j) in y if (y[g, j].value() or 0) > 0.5),
     }
+    if relax:
+        cons = _constraints(prob)
+        # 容量限制的對偶值 ≤ 0：容量 +1 個 agent，目標值會減少 |pi|
+        info["duals"] = {j: cons[name].pi for j, name in cap.items()}
     return assignment, info, groups
 
 
-def _int_var(prob, name):
-    """建立非負整數變數（PuLP 4 和 PuLP 3 的寫法不同）。"""
+def latest_departure(model, groups):
+    """每群「最晚可能出發」的時間（分鐘）：規劃者知道年齡，但不知道每個人確切幾點出發，
+    所以保守地用出發延遲的上限（未滿 65 歲 30 分、65 歲以上 45 分）。"""
+    adult, elderly = model.p["depart_adult"][1], model.p["depart_elderly"][1]
+    return {g: (elderly if groups.at[g, "elderly"] else adult) for g in groups.index}
+
+
+def solve_minimax(model, time_limit=120, verbose=False):
+    """策略 D：讓「最後一個人抵達的時間」（疏散完成時間）越早越好。
+
+    抵達時間 ≈ 最晚出發時間 + 步行時間。長者出發得晚，所以會被優先派到近的收容所。
+
+    第一階段（瓶頸運輸問題）：找最小的 T，使得只用「抵達 ≤ T 分鐘」的組合也能分派所有人。
+      用二分搜尋：每次只要檢查一個運輸問題有沒有可行解。
+    第二階段：在抵達 ≤ T* 的組合裡，解原本的最小總步行時間模型（打破平手）。
+    """
+    groups = build_groups(model)
+    t = travel_minutes(model, groups)
+    off = latest_departure(model, groups)
+    arr = {g: {j: off[g] + v for j, v in tg.items()} for g, tg in t.items()}
+    n = {g: int(groups.at[g, "n"]) for g in t}
+    cand = sorted({round(v, 3) for ag in arr.values() for v in ag.values()})
+    # 每群至少要能到一間收容所，所以 T 不可能小於「每群最近那間的抵達時間」裡面最大的
+    lo = cand.index(max(round(min(ag.values()), 3) for ag in arr.values()))
+    hi = len(cand) - 1
+    checks = 0
+    while lo < hi:
+        mid = (lo + hi) // 2
+        checks += 1
+        if _feasible(arr, n, model.capacity, cand[mid], time_limit):
+            hi = mid
+        else:
+            lo = mid + 1
+    T = cand[lo]
+    assignment, info, groups = solve_assignment(model, max_minutes=T, offset=off,
+                                                time_limit=time_limit, verbose=verbose)
+    info["minimax_T"] = T
+    info["feasibility_checks"] = checks
+    return assignment, info, groups
+
+
+def planned_clearance(model, assignment, groups):
+    """用「最晚出發 + 步行」估計某個分派方案的疏散完成時間（分鐘），不含擁擠。"""
+    t = travel_minutes(model, groups)
+    off = latest_departure(model, groups)
+    where = {}
+    for g in groups.index:
+        for aid in groups.at[g, "agent_ids"]:
+            if aid in assignment:
+                where.setdefault(g, set()).add(assignment[aid])
+    return max(off[g] + t[g][j] for g, js in where.items() for j in js)
+
+
+def shadow_prices(model, people_per_agent=10):
+    """影子價格：每間收容所「多 1 個床位」能讓全體總步行時間減少幾分鐘。
+
+    用線性鬆弛的對偶值計算。回傳依效益排序的表。
+    注意：對偶值只在容量「小幅」變動時成立，加很多床位時效益會遞減，
+    所以下面也用「真的加 50 床再解一次」來驗證。
+    """
+    _, info, _ = solve_assignment(model, relax=True)
+    sh = model.shelters
+    df = pd.DataFrame({
+        "收容所": [sh.loc[j, "name"] for j in info["duals"]],
+        "容量（人）": [int(model.capacity[j]) * people_per_agent for j in info["duals"]],
+        # 對偶值單位是「agent·分鐘 / agent 容量」，剛好等於「人·分鐘 / 床位」
+        "每多 1 床省下的總步行時間（人·分鐘）": [round(-pi, 2) for pi in info["duals"].values()],
+    }, index=list(info["duals"]))
+    df = df.sort_values("每多 1 床省下的總步行時間（人·分鐘）", ascending=False)
+    return df, info["objective_agent_min"] * people_per_agent
+
+
+def verify_shadow_price(model, sid, extra_beds=50, people_per_agent=10):
+    """真的把收容所 sid 加 extra_beds 床，重解一次，看總時間實際少多少。"""
+    _, base, _ = solve_assignment(model, relax=True)
+    original = model.capacity
+    model.capacity = original.copy()
+    model.capacity[sid] += extra_beds // people_per_agent
+    try:
+        _, new, _ = solve_assignment(model, relax=True)
+    finally:
+        model.capacity = original
+    saved = (base["objective_agent_min"] - new["objective_agent_min"]) * people_per_agent
+    return saved / extra_beds      # 平均每床省下的人·分鐘
+
+
+def _feasible(t, n, C, T, time_limit):
+    """只用步行 ≤ T 分鐘的組合，能不能把所有人分派完？（解一個沒有目標的運輸問題）"""
+    prob = pulp.LpProblem("check", pulp.LpMinimize)
+    y = {(g, j): _var(prob, f"y_{g}_{j}", True) for g in t for j in t[g] if t[g][j] <= T + 1e-9}
+    for g in t:
+        terms = [y[g, j] for j in t[g] if (g, j) in y]
+        if not terms:
+            return False
+        prob += pulp.lpSum(terms) == n[g]
+    for j in range(len(C)):
+        terms = [v for (g, jj), v in y.items() if jj == j]
+        if terms:
+            prob += pulp.lpSum(terms) <= int(C[j])
+    prob += pulp.lpSum(y.values()) * 0
+    status, _ = _solve(prob, time_limit, False)
+    return status == "Optimal"
+
+
+def _solve(prob, time_limit, verbose):
+    t0 = time.perf_counter()
+    res = prob.solve(_solver(time_limit, verbose))
+    # PuLP 3 回傳狀態代碼（整數），PuLP 4 回傳一個結果物件
+    status = pulp.LpStatus[res] if isinstance(res, int) else res.status.name
+    return status, time.perf_counter() - t0
+
+
+def _var(prob, name, relax=False):
+    """建立非負變數：relax=True 是連續變數，否則是整數（PuLP 4 和 3 的寫法不同）。"""
+    cat = "Continuous" if relax else "Integer"
     if hasattr(prob, "add_variable"):                              # PuLP 4
-        return prob.add_variable(name, lowBound=0, cat="Integer")
-    return pulp.LpVariable(name, lowBound=0, cat="Integer")         # PuLP 3
+        return prob.add_variable(name, lowBound=0, cat=cat)
+    return pulp.LpVariable(name, lowBound=0, cat=cat)               # PuLP 3
+
+
+def _constraints(prob):
+    c = prob.constraints
+    c = c() if callable(c) else c
+    return c if isinstance(c, dict) else {k.name: k for k in c}
 
 
 def _n_constraints(prob):
