@@ -12,3 +12,6 @@ dependencies:
   - mapclassify
   - jupyter
   - ipykernel
+  - pip
+  - pip:
+      - mesa>=3.0

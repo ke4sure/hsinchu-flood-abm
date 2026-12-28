@@ -11,3 +11,6 @@ cache/
 __pycache__/
 .ipynb_checkpoints/
 .vscode/
+
+# ABM 軌跡檔（可由 notebook 06 重新產生）
+outputs/*_trace.npz
