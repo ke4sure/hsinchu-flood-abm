@@ -8,6 +8,11 @@ An agent-based evacuation model built on open government data, combining urban-p
 
 ![Evacuation simulation](outputs/abm_baseline.gif)
 
+
+
+https://github.com/user-attachments/assets/c2a54f39-6ca9-402c-8d06-97b8d8922313
+
+
 *3,583 agents (1 dot = 10 people) walking to shelters on the flooded road network. Full-resolution video: [`outputs/abm_baseline.mp4`](outputs/abm_baseline.mp4).*
 
 *The evacuation order is issued when hourly rainfall reaches 40 mm/h, a reference value: the Water Resources Agency issued a level-2 flood warning for East District when the East station recorded 44.5 mm/h, and the city's roadside drains are designed for about 40 mm/h. The hyetograph is illustrative (24 h total 350 mm, peak about 75 mm/h as in the 26 June 2026 storm). Flood extent and road closures are the 350 mm scenario's expected peak, so residents route around roads that are about to flood.*
