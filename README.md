@@ -6,9 +6,6 @@ An agent-based evacuation model built on open government data, combining urban-p
 
 > Status: **in progress** — data pipeline and baseline simulation done; shelter-assignment optimization next.
 
-![Evacuation simulation](outputs/abm_baseline.gif)
-
-
 
 https://github.com/user-attachments/assets/c2a54f39-6ca9-402c-8d06-97b8d8922313
 
