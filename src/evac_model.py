@@ -2,6 +2,10 @@
 
 基準情境（baseline）：每個居民各自走到「離自己最近」的可用收容所，
 到了才知道有沒有滿；滿了就改去下一個最近的。
+預約情境（reserve=True）：居民出發時用 App 預約「最近、還有名額」的收容所，
+名額把「已抵達 + 正在路上」的人都算進去，所以不會被拒絕；但先出發的人先選，沒有統籌。
+最佳化情境：傳入 assignment（agent_id -> 收容所編號），居民先去被分派的收容所；
+萬一那裡滿了，才退回基準規則找最近的。
 
 主要假設（都寫成參數，之後做敏感度分析）：
   - 居民步行疏散，在道路網上移動，不受單行道限制
@@ -65,10 +69,18 @@ class Resident(mesa.Agent):
         self.reroutes = 0
         self.walked_m = 0.0
         self.arrive_s = None
+        self.assigned = model.assignment.get(agent_id)   # 最佳化分派的收容所（沒有就是 None）
 
     # ---------- 決策 ----------
     def choose_shelter(self):
-        sid = self.model.nearest_open_shelter(self.node, exclude=self.tried)
+        sid = self.assigned
+        m = self.model
+        if m.reserve:
+            sid = m.nearest_open_shelter(self.node, exclude=self.tried, count=m.reserved)
+            if sid is not None:
+                m.reserved[sid] += 1
+        elif sid is None or sid in self.tried or self.node not in m.dist[sid]:
+            sid = m.nearest_open_shelter(self.node, exclude=self.tried)
         if sid is None:
             self.state = "stranded"
             return
@@ -126,7 +138,7 @@ class Resident(mesa.Agent):
 
 
 class EvacModel(mesa.Model):
-    def __init__(self, roads, shelters, agents, seed=42, trace=False, **params):
+    def __init__(self, roads, shelters, agents, seed=42, trace=False, assignment=None, reserve=False, **params):
         try:
             super().__init__(rng=seed)
         except TypeError:
@@ -134,6 +146,8 @@ class EvacModel(mesa.Model):
         self.p = {**DEFAULTS, **params}
         self.np_rng = np.random.default_rng(seed)
         self.time_s = 0
+        self.assignment = dict(assignment or {})
+        self.reserve = reserve
 
         # 路網與每個收容所的最短路徑（以通行成本計）
         self.G = build_walk_network(roads, self.p["slow_factor"])
@@ -141,6 +155,7 @@ class EvacModel(mesa.Model):
         self.shelters = sh
         self.capacity = (sh["capacity"] // self.p["people_per_agent"]).astype(int).to_numpy()  # 以 agent 數計
         self.occupied = np.zeros(len(sh), dtype=int)
+        self.reserved = np.zeros(len(sh), dtype=int)     # 預約情境用：已預約名額
         self.dist, self.paths = {}, {}
         for sid, node in enumerate(sh["node"].astype(int)):
             self.dist[sid], self.paths[sid] = nx.single_source_dijkstra(self.G, node, weight="cost")
@@ -183,17 +198,19 @@ class EvacModel(mesa.Model):
     def count(self, state):
         return sum(1 for a in self.agents if a.state == state)
 
-    def nearest_open_shelter(self, node, exclude=()):
+    def nearest_open_shelter(self, node, exclude=(), count=None):
         """離 node 最近、而且目前還有空位的收容所。
+        count：用哪個數字判斷滿了沒（預設是已抵達人數；預約情境傳入已預約人數）。
         距離一樣時（例如兩間學校相鄰、對應到同一個路口），選剩餘空位比較多的那間。"""
+        count = self.occupied if count is None else count
         best, best_key = None, None
         for sid, d in self.dist.items():
-            if sid in exclude or self.occupied[sid] >= self.capacity[sid]:
+            if sid in exclude or count[sid] >= self.capacity[sid]:
                 continue
             dd = d.get(node)
             if dd is None:
                 continue
-            key = (round(dd, 1), -(self.capacity[sid] - self.occupied[sid]))
+            key = (round(dd, 1), -(self.capacity[sid] - count[sid]))
             if best_key is None or key < best_key:
                 best, best_key = sid, key
         return best
@@ -287,6 +304,7 @@ class EvacModel(mesa.Model):
             "arrive_min": None if a.arrive_s is None else a.arrive_s / 60,
             "travel_min": None if a.arrive_s is None else (a.arrive_s - a.depart_s) / 60,
             "walked_km": a.walked_m / 1000, "reroutes": a.reroutes,
+            "assigned": None if a.assigned is None else self.shelters.loc[a.assigned, "name"],
             "shelter": None if a.state != "arrived" else self.shelters.loc[a.target, "name"],
         } for a in self.agents])
 
