@@ -1,0 +1,14 @@
+name: flood-abm
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - geopandas
+  - osmnx
+  - networkx
+  - rasterio
+  - matplotlib
+  - folium
+  - mapclassify
+  - jupyter
+  - ipykernel

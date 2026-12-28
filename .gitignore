@@ -1,0 +1,13 @@
+# 原始資料太大或可重新下載，不放上 GitHub（下載方式見 data/README.md）
+data/raw/
+
+# osmnx 的下載快取
+notebooks/cache/
+cache/
+
+# 壓縮檔、暫存
+*.zip
+*.7z
+__pycache__/
+.ipynb_checkpoints/
+.vscode/
