@@ -1,14 +1,16 @@
-"""五種策略的總結圖（和影片結尾同樣的風格）：outputs/strategy_summary.png
+"""五種策略的總結圖（和影片結尾同樣的風格）：outputs/strategy_summary.png，中英雙語
 用法（在 notebooks 資料夾，先跑完 09）：python ../src/make_summary_card.py
 """
+import sys
 import os
 import numpy as np
 import cairocffi as cairo
 import matplotlib.pyplot as plt
 import make_video as mv
 
-W, H = 1600, 640
-NAMES = {"A": "各自去最近的", "B": "App 預約", "C": "整數規劃", "D": "＋預報、先撤", "E": "＋走不完留家"}
+W, H = 1600, 750
+NAMES = {"A": ("各自去最近的", "Nearest shelter"), "B": ("App 預約", "App booking"), "C": ("整數規劃", "Integer prog."),
+         "D": ("＋預報、先撤", "+ Forecast"), "E": ("＋走不完留家", "+ Stay if unsafe")}
 RED = (0.86, 0.12, 0.12)
 
 
@@ -32,25 +34,29 @@ def draw(res, out):
     surf = cairo.ImageSurface.create_for_data(memoryview(buf.reshape(-1)), cairo.FORMAT_ARGB32, W, H)
     ctx = cairo.Context(surf)
     T = mv.text
-    T(ctx, "同一場淹水，五種疏散策略", 60, 78, 38, mv.INK, bold=True)
-    T(ctx, "新竹市東區・24 小時 350 mm・35,830 人需疏散；每個策略都在前一個的基礎上多做一件事", 60, 118, 20, mv.MUTED)
-    rows = [("途中受困（困在水裡）", "route", "人", RED),
-            ("留在家等救援", "home", "人", mv.MUTED),
-            ("抵達收容所", "arrived", "人", mv.MUTED),
-            ("全部抵達收容所", "done", "分鐘", mv.MUTED)]
+    T(ctx, "同一場淹水，五種疏散策略", 60, 72, 38, mv.INK, bold=True)
+    T(ctx, "One storm, five evacuation strategies", 60, 104, 20, mv.FAINT)
+    T(ctx, "新竹市東區・24 小時 350 mm・35,830 人需疏散；每個策略都在前一個的基礎上多做一件事", 60, 140, 19, mv.MUTED)
+    T(ctx, "Hsinchu East District · 24 h, 350 mm · 35,830 people · each strategy adds one measure to the previous one",
+      60, 164, 15, mv.FAINT)
+    rows = [("途中受困（困在水裡）", "Trapped outdoors", "route", "人", RED),
+            ("留在家等救援", "At home awaiting rescue", "home", "人", mv.MUTED),
+            ("抵達收容所", "Reached a shelter", "arrived", "人", mv.MUTED),
+            ("全部抵達收容所", "Last arrival", "done", "分鐘 min", mv.MUTED)]
     x0, colw = 470, 220
     for j, k in enumerate("ABCDE"):
         x = x0 + j * colw + colw - 20
         col = mv.BLUE if k == "E" else mv.INK
-        T(ctx, k, x, 190, 34, col, bold=True, anchor="right")
-        T(ctx, NAMES[k], x, 222, 18, mv.BLUE if k == "E" else mv.MUTED, anchor="right")
-    for i, (lab, key, unit, col) in enumerate(rows):
-        y = 300 + i * 82
+        T(ctx, k, x, 228, 34, col, bold=True, anchor="right")
+        T(ctx, NAMES[k][0], x, 258, 18, mv.BLUE if k == "E" else mv.MUTED, anchor="right")
+        T(ctx, NAMES[k][1], x, 280, 14, mv.FAINT, anchor="right")
+    for i, (lab, lab_en, key, unit, col) in enumerate(rows):
+        y = 356 + i * 80
         ctx.set_source_rgb(0.9, 0.89, 0.86); ctx.set_line_width(1)
-        ctx.move_to(60, y - 50); ctx.line_to(W - 60, y - 50); ctx.stroke()
+        ctx.move_to(60, y - 46); ctx.line_to(W - 60, y - 46); ctx.stroke()
         T(ctx, lab, 60, y, 24, mv.INK if key == "route" else mv.MUTED, bold=key == "route")
+        T(ctx, lab_en, 60, y + 24, 15, mv.FAINT)
         vals = [res[k][key] for k in "ABCDE"]
-        # 途中受困：畫一條長度和人數成比例的紅條，一眼看出差距
         for j, k in enumerate("ABCDE"):
             x = x0 + j * colw + colw - 20
             v = res[k][key]
@@ -60,8 +66,10 @@ def draw(res, out):
             big = key == "route"
             T(ctx, f"{v:,} {unit}", x, y, 30 if big else 24, RED if big else (mv.BLUE if k == "E" else mv.INK),
               bold=big or k == "E", anchor="right")
-    T(ctx, "1 點 ＝ 10 人。途中受困：出發時路還通，走到一半水漲到 0.5 m 以上；"
-           "留在家：路斷了出不了門，或判斷路線來不及走完而垂直避難", 60, H - 40, 17, mv.FAINT)
+    T(ctx, "1 點 ＝ 10 人。途中受困：出發時路還通，走到一半水漲到 0.5 m 以上；留在家：路斷了出不了門，或判斷路線來不及走完而垂直避難",
+      60, H - 52, 16, mv.FAINT)
+    T(ctx, "Trapped outdoors: the road was open when they left, then flooded above 0.5 m. "
+           "At home: roads were cut before leaving, or the route would flood, so they stayed upstairs.", 60, H - 28, 15, mv.FAINT)
     plt.imsave(out, buf[..., [2, 1, 0]])
     print("已存到", out)
 

@@ -2,8 +2,9 @@
 
 需要：cairocffi、ffmpeg（conda install -c conda-forge ffmpeg cairocffi）
 用法（在 notebooks 資料夾，先跑完 06 和 07）：
-    python ../src/make_video.py          # 三種策略都做（A、B、C）
+    python ../src/make_video.py          # 五種策略都做（A–E），中英雙語
     python ../src/make_video.py C        # 只做策略 C
+    python ../src/make_video.py --en     # 只有英文（--zh 只有中文）
 畫面：左邊地圖，右邊資訊面板。三段：降雨累積（示意）→ 疏散過程 → 畫面變白、跳出總結。
 """
 import math, os, subprocess, sys
@@ -23,22 +24,77 @@ FLOOD_COLORS = {1: "#B5D4F4", 2: "#85B7EB", 3: "#378ADD", 4: "#185FA5", 5: "#0C4
 from rain import RAIN_MM, WARN_MMH, intensity, cumulative   # 雨型放在 rain.py，和動態淹水模型共用
 
 
+LANG = "both"     # "both" 中英雙語（預設）；"zh" 只有中文；"en" 只有英文
+
+
+def L(zh, en):
+    """依 LANG 回傳中文或英文（雙語時回傳中文，英文另外用 btext 畫）。"""
+    return en if LANG == "en" else zh
+
+
+def btext(ctx, zh, en, x, y, size, color=INK, bold=False, anchor="left", en_ratio=0.78, gap=10):
+    """雙語文字：中文照常，後面接一段小一號的灰色英文。只有一種語言時就只畫那一種。"""
+    if LANG != "both":
+        return text(ctx, L(zh, en), x, y, size, color, bold, anchor)
+    ctx.select_font_face(FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD if bold else cairo.FONT_WEIGHT_NORMAL)
+    ctx.set_font_size(size)
+    w1 = ctx.text_extents(zh)[4]
+    ctx.select_font_face(FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+    ctx.set_font_size(size * en_ratio)
+    w2 = ctx.text_extents(en)[4]
+    total = w1 + gap + w2
+    if anchor == "right":
+        x -= total
+    elif anchor == "center":
+        x -= total / 2
+    text(ctx, zh, x, y, size, color, bold)
+    text(ctx, en, x + w1 + gap, y, size * en_ratio, FAINT)
+    return total
+
+
+SHELTER_EN = {
+    "中華大學": "Chung Hua Univ.", "青草湖國小": "Qingcaohu Elem.", "新竹實驗中學": "Experimental HS",
+    "新科國中": "Xinke Jr. High", "科園國小": "Keyuan Elem.", "關東國小": "Guandong Elem.",
+    "交通大學": "NYCU", "光武國中": "Guangwu Jr. High", "育賢國中": "Yuxian Jr. High",
+    "陽光國小": "Yangguang Elem.", "龍山國小": "Longshan Elem.", "成德高中": "Chengde HS",
+    "建華國中": "Jianhua Jr. High", "培英國中": "Peiying Jr. High", "清華大學": "NTHU",
+    "新竹高中": "Hsinchu HS", "新竹高商": "Hsinchu Commercial HS", "新竹國小": "Hsinchu Elem.",
+    "頂埔國小": "Dingpu Elem.", "建功高中": "Jiangong HS", "光復中學": "Guangfu HS",
+    "新竹教育大學附設實驗小學": "NTHU Affiliated Elem.", "東園國小": "Dongyuan Elem.",
+    "西門國小": "Ximen Elem.", "新竹女中": "Hsinchu Girls' HS", "東區區公所": "East District Office",
+    "東門國小": "Dongmen Elem.", "民富國小": "Minfu Elem.", "新竹高工": "Hsinchu Vocational HS",
+    "曙光女中": "Shuguang Girls' HS", "曙光國小": "Shuguang Elem.", "三民國中": "Sanmin Jr. High",
+    "水源國小": "Shuiyuan Elem.", "三民國小": "Sanmin Elem.", "北門國小": "Beimen Elem.",
+    "北區區公所": "North District Office", "光華國中": "Guanghua Jr. High", "載熙國小": "Zaixi Elem.",
+    "舊社國小": "Jiushe Elem.",
+}
+
 STRATEGIES = {    # 動態淹水（notebook 09）的五種策略
     "A": dict(trace="dyn_A_trace.npz", out="video_A.mp4",
               name="策略 A：各自去最近的收容所",
-              evac="居民各自走向最近、還沒滿的收容所"),
+              evac="居民各自走向最近、還沒滿的收容所",
+              name_en="Strategy A: everyone heads to the nearest shelter",
+              evac_en="Residents walk to the nearest shelter that is not yet full"),
     "B": dict(trace="dyn_B_trace.npz", out="video_B.mp4",
               name="策略 B：出發時用 App 預約",
-              evac="居民出發時用 App 預約最近、還有名額的收容所（先出發先選）"),
+              evac="居民出發時用 App 預約最近、還有名額的收容所（先出發先選）",
+              name_en="Strategy B: book a shelter with an app",
+              evac_en="Residents book the nearest shelter with space as they leave"),
     "C": dict(trace="dyn_C_trace.npz", out="video_C.mp4",
               name="策略 C：整數規劃事先分派",
-              evac="依整數規劃事先分派的收容所出發（考慮容量，總步行時間最短）"),
+              evac="依整數規劃事先分派的收容所出發（考慮容量，總步行時間最短）",
+              name_en="Strategy C: shelters assigned in advance",
+              evac_en="Groups go to shelters assigned by integer programming"),
     "D": dict(trace="dyn_D_trace.npz", out="video_D.mp4",
               name="策略 D：C＋看預報＋高風險區先撤",
-              evac="只走這場雨不會淹的路；之後會被水包圍的住家最先撤離"),
+              evac="只走這場雨不會淹的路；之後會被水包圍的住家最先撤離",
+              name_en="Strategy D: C + forecast routes + high-risk first",
+              evac_en="Routes avoid roads that will flood; at-risk homes leave first"),
     "E": dict(trace="dyn_E_trace.npz", out="video_E.mp4",
               name="策略 E：D＋走不完就留在家",
-              evac="出門前確認路線能在淹水前走完；走不完就留在家垂直避難"),
+              evac="出門前確認路線能在淹水前走完；走不完就留在家垂直避難",
+              name_en="Strategy E: D + stay home if the route will flood",
+              evac_en="Stay home upstairs if the route will flood before you arrive"),
 }
 
 
@@ -299,7 +355,8 @@ class Renderer:
             return
         for s in order:
             x, y, r, full = geo[s]
-            lab = f"{self.sname[s]}{'  額滿' if full else ''}"
+            name = SHELTER_EN.get(self.sname[s], self.sname[s]) if LANG == "en" else self.sname[s]
+            lab = f"{name}{(L('  額滿', '  FULL') if LANG != 'both' else '  額滿 FULL') if full else ''}"
             size, col = (15, RED) if full else (13, (0.32, 0.32, 0.30))
             ctx.select_font_face(FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD if full else cairo.FONT_WEIGHT_NORMAL)
             ctx.set_font_size(size)
@@ -318,14 +375,21 @@ class Renderer:
     def panel(self, ctx, hour, i, phase):
         X0, R = 1130, 1870
         mmh, cum = intensity(hour), cumulative(hour)
-        text(ctx, "新竹市東區 淹水疏散模擬", X0, 88, 40, INK, bold=True)
-        text(ctx, f"{self.strategy['name']}｜24 小時 350 mm 降雨", X0, 124, 21, MUTED)
+        if LANG == "both":
+            text(ctx, "新竹市東區 淹水疏散模擬", X0, 76, 38, INK, bold=True)
+            text(ctx, "Hsinchu East District flood evacuation", X0, 106, 18, FAINT)
+            text(ctx, f"{self.strategy['name']}｜24 小時 350 mm", X0, 138, 20, MUTED)
+            text(ctx, self.strategy["name_en"], X0, 160, 15, FAINT)
+        else:
+            text(ctx, L("新竹市東區 淹水疏散模擬", "Hsinchu East District flood evacuation"), X0, 88, L(40, 36), INK, bold=True)
+            text(ctx, L(f"{self.sname_of('name')}｜24 小時 350 mm 降雨", self.sname_of("name")), X0, 124, L(21, 20), MUTED)
 
         # 雨量：時雨量（含警戒門檻）與累積雨量
-        y = 180
-        for col_x, lab, val, unit, vmax, frac_mark in ((X0, "時雨量", mmh, "mm/h", 80, WARN_MMH / 80),
-                                                    (X0 + 390, "累積雨量", cum, "mm", RAIN_MM, None)):
-            text(ctx, lab, col_x, y, 19, MUTED)
+        y = 196 if LANG == "both" else 180
+        for col_x, lab, val, unit, vmax, frac_mark in ((X0, ("時雨量", "Rainfall rate"), mmh, "mm/h", 80, WARN_MMH / 80),
+                                                    (X0 + 390, ("累積雨量", "Rain so far" if LANG == "both" else "Rain so far (24 h total 350 mm)"),
+                                                     cum, "mm", RAIN_MM, None)):
+            btext(ctx, *lab, col_x, y, 19, MUTED)
             w = text(ctx, f"{val:.0f}", col_x, y + 50, 46, BLUE, bold=True)
             text(ctx, unit, col_x + w + 8, y + 50, 20, MUTED)
             bw = 340
@@ -337,41 +401,59 @@ class Renderer:
                 mx = col_x + bw * frac_mark
                 ctx.set_source_rgb(*INK); ctx.set_line_width(2)
                 ctx.move_to(mx, y + 60); ctx.line_to(mx, y + 86); ctx.stroke()
-                text(ctx, f"疏散門檻 {WARN_MMH} mm/h", mx, y + 104, 14, INK, anchor="center")
-        note = ("淹水隨累積雨量上漲（200／350 mm 潛勢圖內插）" if self.dynamic
-                else "淹水範圍為 350 mm 情境預估")
-        text(ctx, f"雨型為示意（峰值參考 2026/6/26 新竹豪雨時雨量約 75 mm）；{note}", X0, y + 134, 14, FAINT)
+                btext(ctx, f"疏散門檻 {WARN_MMH} mm/h", "evacuation order", mx, y + 104, 14, INK, anchor="center") \
+                    if LANG == "both" else \
+                    text(ctx, L(f"疏散門檻 {WARN_MMH} mm/h", f"Evacuation order at {WARN_MMH} mm/h"), mx, y + 104, 14, INK, anchor="center")
+        if LANG == "both":
+            text(ctx, "雨型為示意（峰值參考 2026/6/26 新竹豪雨約 75 mm/h）；淹水隨累積雨量上漲（200／350 mm 潛勢圖內插）",
+                 X0, y + 128, 13, FAINT)
+            text(ctx, "Illustrative storm (peak ~75 mm/h, as on 26 Jun 2026); water rises with cumulative rain", X0, y + 146, 13, FAINT)
+        elif LANG == "en":
+            text(ctx, "Illustrative storm (peak ~75 mm/h, as on 26 Jun 2026); water rises with cumulative rain",
+                 X0, y + 134, 14, FAINT)
+        else:
+            note = ("淹水隨累積雨量上漲（200／350 mm 潛勢圖內插）" if self.dynamic
+                    else "淹水範圍為 350 mm 情境預估")
+            text(ctx, f"雨型為示意（峰值參考 2026/6/26 新竹豪雨時雨量約 75 mm）；{note}", X0, y + 134, 14, FAINT)
 
         # 時鐘
-        y = 360
-        text(ctx, "疏散通知後經過" if phase != "rain" else "距離發布疏散通知", X0, y, 19, MUTED)
+        y = 375 if LANG == "both" else 360
+        btext(ctx, *(("疏散通知後經過", "Time since evacuation order") if phase != "rain"
+                     else ("距離發布疏散通知", "Time to evacuation order")), X0, y, 19, MUTED)
         if phase == "rain":
-            clock = "發布通知" if abs(hour) < 0.05 else f"−{abs(hour):.1f} 小時"
-            text(ctx, clock, X0, y + 52, 48, INK, bold=True)
+            if abs(hour) < 0.05:
+                btext(ctx, "發布通知", "Order issued", X0, y + 52, 48, INK, bold=True, en_ratio=0.45)
+            else:
+                text(ctx, L(f"−{abs(hour):.1f} 小時", f"−{abs(hour):.1f} h"), X0, y + 52, 48, INK, bold=True)
         else:   # 用「分鐘」顯示，和結尾總結卡的單位一致
             w = text(ctx, f"{round(hour * 60)}", X0, y + 52, 48, INK, bold=True)
-            text(ctx, "分鐘", X0 + w + 10, y + 52, 22, MUTED)
+            btext(ctx, *("分鐘", "min"), X0 + w + 10, y + 52, 22, MUTED)
 
         # 計數
         st = self.state[i] if phase != "rain" else np.zeros(self.n)
         if self.dynamic:
             route = ((st == 3) & (self.reason == "route")).sum() if phase != "rain" else 0
             home = ((st == 4) | ((st == 3) & (self.reason == "home"))).sum() if phase != "rain" else 0
-            counts = [("已抵達收容所", (st == 2).sum(), GREEN), ("移動中・等待出發", ((st == 0) | (st == 1)).sum(), ORANGE),
-                      ("途中受困（困在水裡）", route, (0.86, 0.12, 0.12)), ("留在家等救援", home, BLUE)]
+            counts = [(("已抵達收容所", "Reached a shelter"), (st == 2).sum(), GREEN),
+                      (("移動中・等待出發", "Walking / about to leave"), ((st == 0) | (st == 1)).sum(), ORANGE),
+                      (("途中受困（困在水裡）", "Trapped outdoors"), route, (0.86, 0.12, 0.12)),
+                      (("留在家等救援", "At home awaiting rescue"), home, BLUE)]
         else:
             counts = [("已抵達收容所", (st == 2).sum(), GREEN), ("移動中", (st == 1).sum(), ORANGE),
                       ("等待出發", (st == 0).sum(), FAINT), ("受困・走不出去", (st == 3).sum(), CRIMSON)]
-        y = 465
+        y = 478 if LANG == "both" else 465
         for j, (lab, c, col) in enumerate(counts):
             cx, cy = X0 + (j % 2) * 390, y + (j // 2) * 86
             ctx.arc(cx + 8, cy - 7, 7, 0, 2 * math.pi); ctx.set_source_rgb(*col); ctx.fill()
-            text(ctx, lab, cx + 24, cy, 18, MUTED)
-            text(ctx, "—" if phase == "rain" else f"{int(c) * self.ppa:,} 人", cx, cy + 40, 32, INK, bold=True)
+            if isinstance(lab, tuple):
+                btext(ctx, *lab, cx + 24, cy, 18, MUTED, en_ratio=0.8)
+            else:
+                text(ctx, lab, cx + 24, cy, 18, MUTED)
+            text(ctx, "—" if phase == "rain" else L(f"{int(c) * self.ppa:,} 人", f"{int(c) * self.ppa:,}"), cx, cy + 40, 32, INK, bold=True)
 
         # 疏散曲線
-        gx, gy, gw, gh = X0, 680, R - X0, 150
-        text(ctx, "已抵達比例", gx, gy - 14, 18, MUTED)
+        gx, gy, gw, gh = X0, 680, R - X0, (140 if LANG == "both" else 150)
+        btext(ctx, "已抵達比例", "Share reached a shelter", gx, gy - 14, 18, MUTED)
         ctx.set_source_rgb(0.85, 0.84, 0.80); ctx.set_line_width(1)
         for p in (0, 0.5, 1):
             ctx.move_to(gx, gy + gh * (1 - p)); ctx.line_to(gx + gw, gy + gh * (1 - p))
@@ -380,7 +462,7 @@ class Renderer:
             text(ctx, f"{int(p * 100)}%", gx + gw, gy + gh * (1 - p) - 5, 13, FAINT, anchor="right")
         T = self.t[-1]
         for m in range(0, int(T / 60) + 1, 30):
-            text(ctx, f"{m} 分", gx + gw * m * 60 / T, gy + gh + 20, 13, FAINT, anchor="center")
+            text(ctx, L(f"{m} 分", f"{m} min") if LANG != "both" else f"{m} min", gx + gw * m * 60 / T, gy + gh + 20, 13, FAINT, anchor="center")
         if phase != "rain":
             ctx.set_source_rgb(*BLUE); ctx.set_line_width(3)
             for k in range(0, i + 1, 3):
@@ -389,19 +471,29 @@ class Renderer:
             ctx.stroke()
 
         # 圖例（兩列）
-        if self.dynamic:
-            rows = [[("dot", ORANGE, "移動中居民"), ("dot", CRIMSON, "65 歲以上"), ("bigx", (0.86, 0.12, 0.12), "途中受困"),
-                     ("square", BLUE, "留在家等救援")],
-                    [("ring", GREEN, "收容所"), ("disc", RED, "額滿"), ("line", (0.75, 0.15, 0.18), "封閉道路（≥ 0.5 m）"),
-                     ("dash", (0.83, 0.33, 0.49), "降速道路"), ("box", (0.52, 0.72, 0.92), "淹水範圍")]]
+        if self.dynamic and LANG == "both":
+            rows = [[("dot", ORANGE, ("移動中", "Walking")), ("dot", CRIMSON, ("65 歲以上", "Aged 65+")),
+                     ("bigx", (0.86, 0.12, 0.12), ("途中受困", "Trapped outdoors"))],
+                    [("square", BLUE, ("留在家", "At home")), ("ring", GREEN, ("收容所", "Shelter")),
+                     ("disc", RED, ("額滿", "Full"))],
+                    [("line", (0.75, 0.15, 0.18), ("封閉道路 ≥ 0.5 m", "Closed")),
+                     ("dash", (0.83, 0.33, 0.49), ("降速道路", "Slowed")), ("box", (0.52, 0.72, 0.92), ("淹水範圍", "Flooded"))]]
+        elif self.dynamic:
+            rows = [[("dot", ORANGE, L("移動中居民", "Walking")), ("dot", CRIMSON, L("65 歲以上", "Aged 65+")),
+                     ("bigx", (0.86, 0.12, 0.12), L("途中受困", "Trapped outdoors")),
+                     ("square", BLUE, L("留在家等救援", "At home"))],
+                    [("ring", GREEN, L("收容所", "Shelter")), ("disc", RED, L("額滿", "Full")),
+                     ("line", (0.75, 0.15, 0.18), L("封閉道路（≥ 0.5 m）", "Closed (≥ 0.5 m)")),
+                     ("dash", (0.83, 0.33, 0.49), L("降速道路", "Slowed")), ("box", (0.52, 0.72, 0.92), L("淹水範圍", "Flooded"))]]
         else:
             rows = [[("dot", ORANGE, "移動中居民"), ("dot", CRIMSON, "65 歲以上"), ("x", (0.31, 0.07, 0.07), "受困居民"),
                      ("ring", GREEN, "收容所（扇形＝已使用）")],
                     [("disc", RED, "額滿收容所"), ("line", (0.75, 0.15, 0.18), "封閉道路（水深 ≥ 0.5 m）"),
                      ("dash", (0.83, 0.33, 0.49), "降速道路"), ("box", (0.52, 0.72, 0.92), "淹水範圍")]]
         for r_i, row in enumerate(rows):
-            yy = 900 + r_i * 32
+            yy = (872 + r_i * 28) if LANG == "both" else (900 + r_i * 32)
             cx = X0
+            colx = [X0, X0 + 250, X0 + 500] if LANG == "both" else None
             for kind, col, lab in row:
                 ctx.new_path()
                 ctx.set_source_rgb(*col)
@@ -426,17 +518,41 @@ class Renderer:
                     ctx.rectangle(cx + 1, yy - 11, 10, 10); ctx.fill()
                 elif kind == "box":
                     ctx.rectangle(cx - 1, yy - 12, 14, 12); ctx.fill()
-                cx += 22 + text(ctx, lab, cx + 20, yy, 15, MUTED) + 22
-        text(ctx, "1 點 ＝ 10 人。疏散門檻為參考值：東站時雨量 44.5 mm 時曾發布二級淹水警戒，市區側溝設計約 40 mm/h。", X0, 990, 13, FAINT)
-        text(ctx, "資料：經濟部水利署、內政部消防署、內政部、© OpenStreetMap contributors", X0, 1012, 13, FAINT)
+                if isinstance(lab, tuple):
+                    btext(ctx, *lab, cx + 20, yy, 15, MUTED, en_ratio=0.85, gap=7)
+                    k = row.index((kind, col, lab))
+                    cx = colx[k + 1] if k + 1 < len(colx) else cx
+                else:
+                    cx += 22 + text(ctx, lab, cx + 20, yy, 15, MUTED) + 22
+        if LANG == "both":
+            text(ctx, "1 點 ＝ 10 人。疏散門檻為參考值：東站時雨量 44.5 mm 時曾發布二級淹水警戒，市區側溝設計約 40 mm/h。", X0, 975, 13, FAINT)
+            text(ctx, "1 dot = 10 people. The 40 mm/h threshold is a reference (level-2 warning at 44.5 mm/h; drains ~40 mm/h).",
+                 X0, 995, 13, FAINT)
+            text(ctx, "資料 Data：經濟部水利署 WRA、內政部消防署 NFA、內政部 MOI、© OpenStreetMap contributors", X0, 1017, 13, FAINT)
+            return
+        text(ctx, L("1 點 ＝ 10 人。疏散門檻為參考值：東站時雨量 44.5 mm 時曾發布二級淹水警戒，市區側溝設計約 40 mm/h。",
+                    "1 dot = 10 people. The 40 mm/h threshold is a reference (level-2 warning issued at 44.5 mm/h; drains ~40 mm/h)."),
+             X0, 990, 13, FAINT)
+        text(ctx, L("資料：經濟部水利署、內政部消防署、內政部、© OpenStreetMap contributors",
+                    "Data: Water Resources Agency, National Fire Agency, Ministry of the Interior, © OpenStreetMap contributors"),
+             X0, 1012, 13, FAINT)
 
-    def banner(self, ctx, s, alpha):
+    def banner(self, ctx, s, alpha, en=None):
+        """左上角的說明橫幅；雙語時第二行放英文。"""
         if alpha <= 0:
             return
-        ctx.select_font_face(FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD); ctx.set_font_size(30)
+        two = LANG == "both" and en
+        ctx.select_font_face(FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD); ctx.set_font_size(30 if not two else 28)
         w = ctx.text_extents(s)[4]
-        rounded(ctx, 30, 30, w + 44, 62, 12); ctx.set_source_rgba(0.17, 0.17, 0.16, 0.82 * alpha); ctx.fill()
-        ctx.move_to(52, 72); ctx.set_source_rgba(1, 1, 1, alpha); ctx.show_text(s)
+        if two:
+            ctx.select_font_face(FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL); ctx.set_font_size(19)
+            w = max(w, ctx.text_extents(en)[4])
+        rounded(ctx, 30, 30, w + 44, 92 if two else 62, 12); ctx.set_source_rgba(0.17, 0.17, 0.16, 0.82 * alpha); ctx.fill()
+        ctx.select_font_face(FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD); ctx.set_font_size(30 if not two else 28)
+        ctx.move_to(52, 70); ctx.set_source_rgba(1, 1, 1, alpha); ctx.show_text(s)
+        if two:
+            ctx.select_font_face(FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL); ctx.set_font_size(19)
+            ctx.move_to(52, 102); ctx.set_source_rgba(1, 1, 1, 0.78 * alpha); ctx.show_text(en)
 
     # ---- 三段 ----
     PRE_H = 6.0   # 降雨段影片涵蓋「發布通知前 6 小時」到發布通知
@@ -463,9 +579,11 @@ class Renderer:
         self.draw_shelters(ctx, 0, labels=True)
         self.panel(ctx, hour, 0, "rain")
         if p < 0.86:
-            self.banner(ctx, f"降雨中（時雨量 {intensity(hour):.0f} mm/h）", 1.0)
+            self.banner(ctx, L(f"降雨中（時雨量 {intensity(hour):.0f} mm/h）", f"Raining ({intensity(hour):.0f} mm/h)"), 1.0,
+                        en=f"Raining ({intensity(hour):.0f} mm/h)")
         else:
-            self.banner(ctx, f"時雨量達 {WARN_MMH} mm/h，發布疏散通知", 1.0)
+            self.banner(ctx, L(f"時雨量達 {WARN_MMH} mm/h，發布疏散通知", f"Rain reaches {WARN_MMH} mm/h: evacuation order issued"), 1.0,
+                        en=f"Rain reaches {WARN_MMH} mm/h: evacuation order issued")
         return buf
 
     def frame_evac(self, i):
@@ -482,8 +600,12 @@ class Renderer:
         self.draw_shelters(ctx, i)
         self.panel(ctx, hour, i, "evac")
         if sec < 3.5:
-            self.banner(ctx, self.strategy["evac"], max(0, min(1, 3.5 - sec)))
+            self.banner(ctx, self.sname_of("evac"), max(0, min(1, 3.5 - sec)), en=self.strategy.get("evac_en"))
         return buf
+
+    def sname_of(self, key):
+        """策略名稱／說明（依語言）。"""
+        return self.strategy.get(key + "_en", self.strategy[key]) if LANG == "en" else self.strategy[key]
 
     def results(self):
         """結尾要顯示的數字。"""
@@ -514,7 +636,7 @@ class Renderer:
         q = ease(np.clip((p - 0.35) / 0.65, 0, 1))
         if q <= 0:
             return buf
-        bw, bh = (1400, 600) if self.dynamic else (1180, 600)
+        bw, bh = (1400, 660 if LANG == "both" else 600) if self.dynamic else (1180, 600)
         ctx.save()
         ctx.translate(W / 2, H / 2 + 30 * (1 - q))
         sc = 0.92 + 0.08 * q
@@ -524,16 +646,32 @@ class Renderer:
         rounded(ctx, x0 + 4, y0 + 8, bw, bh, 24); ctx.set_source_rgba(0, 0, 0, 0.06); ctx.fill()
         rounded(ctx, x0, y0, bw, bh, 24); ctx.set_source_rgb(1, 1, 1); ctx.fill_preserve()
         ctx.set_source_rgb(0.85, 0.84, 0.80); ctx.set_line_width(1.5); ctx.stroke()
-        text(ctx, "模擬結果", x0 + 60, y0 + 78, 24, MUTED)
-        text(ctx, self.strategy["name"], x0 + 60, y0 + 128, 40, INK, bold=True)
+        btext(ctx, "模擬結果", "Result", x0 + 60, y0 + 78, 24, MUTED)
+        text(ctx, self.sname_of("name"), x0 + 60, y0 + 128, L(40, 36), INK, bold=True)
+        top = 180
+        if LANG == "both":
+            text(ctx, self.strategy["name_en"], x0 + 60, y0 + 162, 22, FAINT)
+            top = 200
         if self.dynamic:   # 三個大數字：多久撤完、多少人困在水裡、多少人留在家等救援
-            tiles = [("全部抵達收容所", f"{res['done_min']}", "分鐘", BLUE,
-                      f"共 {res['arrived']:,} 人抵達收容所"),
-                     ("途中受困（困在水裡）", f"{res['route']:,}", "人", (0.86, 0.12, 0.12),
-                      "沒有人被困在外面" if res["route"] == 0 else "出發時路還通，走到一半水漲上來"),
-                     ("留在家等救援", f"{res['home']:,}", "人", (0.37, 0.37, 0.35),
-                      "其中家裡淹水的人由救援船接")]
-            size, gap = 100, 30
+            if LANG == "both":
+                tiles = [(("全部抵達收容所", "Everyone who left has arrived"), f"{res['done_min']}", "分鐘", BLUE,
+                          (f"共 {res['arrived']:,} 人抵達收容所", f"{res['arrived']:,} people reached a shelter")),
+                         (("途中受困（困在水裡）", "Trapped outdoors by water"), f"{res['route']:,}", "人",
+                          (0.86, 0.12, 0.12),
+                          ("沒有人被困在外面", "Nobody caught outdoors") if res["route"] == 0
+                          else ("出發時路還通，走到一半水漲上來", "The road flooded while they walked")),
+                         (("留在家等救援", "At home awaiting rescue"), f"{res['home']:,}", "人", (0.37, 0.37, 0.35),
+                          ("其中家裡淹水的人由救援船接", "Flooded homes are reached by boat"))]
+            else:
+              tiles = [(L("全部抵達收容所", "Everyone who left has arrived"), f"{res['done_min']}", L("分鐘", "min"), BLUE,
+                      L(f"共 {res['arrived']:,} 人抵達收容所", f"{res['arrived']:,} people reached a shelter")),
+                     (L("途中受困（困在水裡）", "Trapped outdoors by water"), f"{res['route']:,}", L("人", "people"),
+                      (0.86, 0.12, 0.12),
+                      L("沒有人被困在外面", "Nobody caught outdoors") if res["route"] == 0
+                      else L("出發時路還通，走到一半水漲上來", "The road flooded while they walked")),
+                     (L("留在家等救援", "At home awaiting rescue"), f"{res['home']:,}", L("人", "people"), (0.37, 0.37, 0.35),
+                      L("其中家裡淹水的人由救援船接", "Flooded homes are reached by boat"))]
+            size, gap = L(100, 88), 30
         else:
             tiles = [("所有能撤離的人全部抵達收容所", f"{res['done_min']}", "分鐘", BLUE,
                       f"一半的人 {res['half']}抵達，80% 的人 {res['p80']}抵達"),
@@ -542,14 +680,30 @@ class Renderer:
             size, gap = 112, 40
         tw, th = (bw - 60 * 2 - gap * (len(tiles) - 1)) / len(tiles), 300
         for j, (lab, val, unit, col, note) in enumerate(tiles):
-            tx, ty = x0 + 60 + j * (tw + gap), y0 + 180
-            rounded(ctx, tx, ty, tw, th, 18); ctx.set_source_rgb(0.97, 0.96, 0.94); ctx.fill()
+            tx, ty = x0 + 60 + j * (tw + gap), y0 + (top if self.dynamic else 180)
+            rounded(ctx, tx, ty, tw, th + (20 if isinstance(note, tuple) else 0), 18)
+            ctx.set_source_rgb(0.97, 0.96, 0.94); ctx.fill()
             ctx.rectangle(tx, ty + 24, 8, 70); ctx.set_source_rgb(*col); ctx.fill()
-            text(ctx, lab, tx + 36, ty + 62, 24, MUTED)
+            if isinstance(lab, tuple):       # 雙語：中文標題下面一行英文
+                text(ctx, lab[0], tx + 36, ty + 58, 24, MUTED)
+                text(ctx, lab[1], tx + 36, ty + 86, 17, FAINT)
+            else:
+                text(ctx, lab, tx + 36, ty + 62, 24, MUTED)
             w = text(ctx, val, tx + 36, ty + 190, size, col, bold=True)
-            text(ctx, unit, tx + 36 + w + 14, ty + 190, 34, col, bold=True)
-            text(ctx, note, tx + 36, ty + 252, 19, MUTED)
-        text(ctx, f"需疏散 {res['need']:,} 人｜額滿收容所 {res['full']} 處｜1 點 ＝ 10 人", x0 + 60, y0 + bh - 44, 19, FAINT)
+            text(ctx, unit, tx + 36 + w + 12, ty + 190, L(34, 28), col, bold=True)
+            if isinstance(note, tuple):
+                text(ctx, note[0], tx + 36, ty + 248, 19, MUTED)
+                text(ctx, note[1], tx + 36, ty + 274, 16, FAINT)
+            else:
+                text(ctx, note, tx + 36, ty + 252, 19, MUTED)
+        if LANG == "both":
+            text(ctx, f"需疏散 {res['need']:,} 人｜額滿收容所 {res['full']} 處｜1 點 ＝ 10 人", x0 + 60, y0 + bh - 52, 18, FAINT)
+            text(ctx, f"{res['need']:,} people to evacuate | {res['full']} shelters full | 1 dot = 10 people",
+                 x0 + 60, y0 + bh - 26, 15, FAINT)
+        else:
+            text(ctx, L(f"需疏散 {res['need']:,} 人｜額滿收容所 {res['full']} 處｜1 點 ＝ 10 人",
+                        f"{res['need']:,} people to evacuate | {res['full']} shelters full | 1 dot = 10 people"),
+                 x0 + 60, y0 + bh - 44, 19, FAINT)
         ctx.pop_group_to_source()
         ctx.paint_with_alpha(q)
         ctx.restore()
@@ -573,7 +727,8 @@ def encode(frames, out, n):
 
 def make_video(key, out_dir="../outputs", gpkg="../data/processed/scenario_350mm.gpkg"):
     cfg = STRATEGIES[key]
-    out = os.path.join(out_dir, cfg["out"])
+    suffix = {"both": "", "zh": "_zh", "en": "_en"}[LANG]
+    out = os.path.join(out_dir, cfg["out"].replace(".mp4", f"{suffix}.mp4"))
     R = Renderer(os.path.join(out_dir, cfg["trace"]), gpkg, cfg)
     res = R.results()
     nA, nB, nC = 8 * FPS, len(R.t), int(1.6 * FPS)
@@ -601,6 +756,11 @@ def make_video(key, out_dir="../outputs", gpkg="../data/processed/scenario_350mm
 
 
 if __name__ == "__main__":
-    keys = [k.upper() for k in sys.argv[1:]] or list(STRATEGIES)
+    args = sys.argv[1:]
+    for flag, lang in (("--en", "en"), ("--zh", "zh")):
+        if flag in args:
+            LANG = lang
+            args.remove(flag)
+    keys = [k.upper() for k in args] or list(STRATEGIES)
     for k in keys:
         make_video(k)

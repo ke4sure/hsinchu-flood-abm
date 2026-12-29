@@ -19,7 +19,7 @@ An agent-based evacuation model on open government data, combining urban plannin
 
 ## Watch each strategy
 
-Each strategy adds one measure to the one before it. The same 350 mm storm, the same 35,830 residents; only the plan changes. Red × = trapped outdoors by rising water; blue squares = waiting at home for rescue.
+Each strategy adds one measure to the one before it. The same 350 mm storm, the same 35,830 residents; only the plan changes. Red × = trapped outdoors by rising water; blue squares = waiting at home for rescue. Videos are bilingual (Chinese with English).
 
 ### A · Everyone heads to the nearest shelter
 *Today's default. People find out a shelter is full only when they get there, and some roads flood while they are still walking.*
@@ -127,7 +127,7 @@ Before adding rising water, notebooks 06–08 study shelter assignment with the 
 | `09_dynamic_flood` | Rising water; strategies A–E; earlier warnings |
 | `10_rescue_robustness` | Rescue-boat scheduling; 10-seed robustness; sensitivity analysis |
 
-Code: `src/evac_model.py` (ABM), `src/optimize.py` (shelter assignment), `src/rescue.py` (boat scheduling), `src/rain.py` (hyetograph), `src/flood_tools.py` (GIS helpers), `src/make_video.py` and `src/make_compare_video.py` (animations).
+Code: `src/evac_model.py` (ABM), `src/optimize.py` (shelter assignment), `src/rescue.py` (boat scheduling), `src/rain.py` (hyetograph), `src/flood_tools.py` (GIS helpers), `src/make_video.py` (bilingual animations; `--en` or `--zh` for one language), `src/make_compare_video.py` and `src/make_summary_card.py`.
 
 ## Assumptions and limitations
 
