@@ -4,9 +4,40 @@
 
 An agent-based evacuation model on open government data, combining urban planning (land use, road networks, population) with industrial engineering (simulation, integer programming, scheduling). Water rises with the rain, roads close one by one, and 3,583 agents (1 agent = 10 people) try to reach 39 shelters.
 
-https://github.com/user-attachments/assets/a8426711-7f8e-4255-9afa-b8404e89118c
+## Five strategies, one storm
 
-*Left: strategy A (everyone heads to the nearest shelter). Right: strategy E (centrally planned assignment, forecast-aware routes, stay home if the route will flood). Red × = trapped outdoors by rising water; blue squares = waiting at home for rescue. Per-strategy videos: [`outputs/video_A.mp4`](outputs/video_A.mp4) … [`outputs/video_E.mp4`](outputs/video_E.mp4).*
+Each strategy adds one measure to the one before it. The same 350 mm storm, the same 35,830 residents; only the plan changes. Red × = trapped outdoors by rising water; blue squares = waiting at home for rescue.
+
+### A · Everyone heads to the nearest shelter
+*Today's default. People find out a shelter is full only when they get there, and some roads flood while they are still walking.*
+
+<!-- VIDEO A: drag outputs/video_A.mp4 here -->
+
+### B · Book a shelter with an app when leaving
+*Nobody is turned away, but whoever leaves first takes the nearest places.*
+
+<!-- VIDEO B: drag outputs/video_B.mp4 here -->
+
+### C · Shelters assigned in advance (integer programming)
+*Each group is sent to a shelter so that total walking time is minimised without exceeding any shelter's capacity.*
+
+<!-- VIDEO C: drag outputs/video_C.mp4 here -->
+
+### D · C + forecast-aware routes + high-risk homes leave first
+*Routes use only roads that will not flood in this storm; households that will be cut off are told to leave first.*
+
+<!-- VIDEO D: drag outputs/video_D.mp4 here -->
+
+### E · D + stay home if the route will flood
+*Before leaving, each group checks whether its route can be finished before the water arrives (10-minute margin). If not, it stays home and moves upstairs.*
+
+<!-- VIDEO E: drag outputs/video_E.mp4 here -->
+
+### Summary
+
+![Five strategies compared](outputs/strategy_summary.png)
+
+*One run (seed 42). Side-by-side A vs E: [`outputs/abm_compare.mp4`](outputs/abm_compare.mp4).*
 
 ## Key findings
 
@@ -15,7 +46,7 @@ https://github.com/user-attachments/assets/a8426711-7f8e-4255-9afa-b8404e89118c
 3. **The remaining risk is concentrated and schedulable.** 620 people end up in homes flooded ≥ 0.5 m. With 6 rescue boats, an integer-programming schedule gets the priority group (aged 65+, single-storey homes) out in 64 minutes on average, against 90 minutes for a "go where most people are" rule.
 4. **Shelter shortage is about allocation, not capacity.** In the nearest-shelter baseline, 11 shelters overflow while 55,870 places stay empty elsewhere. Shadow prices show that four schools in the south-east (Guandong, Guangwu, Longshan and Keyuan) are where extra capacity saves the most walking time, about 20 person-minutes per bed.
 
-## Five strategies, each adding one measure
+## Results across 10 random seeds
 
 Mean of 10 random seeds (departure times differ); the ranking A > B > C > D > E holds in **10 out of 10** seeds.
 
