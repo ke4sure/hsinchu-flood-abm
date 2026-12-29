@@ -51,6 +51,17 @@ def road_flood_status(edges, flood, min_wet_m=10):
     return edges, pieces
 
 
+def road_flood_class(roads, flood, min_wet_m=10):
+    """roads 圖層（已有 u, v, key, elevated 欄位）在某個淹水情境下，每條路段碰到的最深 Class（0 = 沒淹）。
+    規則和 road_flood_status 一樣：高架不受影響，連續泡水 min_wet_m 公尺以上才算。"""
+    ground = roads[~roads["elevated"]][["u", "v", "key", "geometry"]]
+    pieces = gpd.overlay(ground, flood[["Class", "geometry"]], how="intersection", keep_geom_type=True)
+    pieces = pieces[pieces.length >= min_wet_m]
+    cls = pieces.groupby(["u", "v", "key"])["Class"].max()
+    idx = pd.MultiIndex.from_frame(roads[["u", "v", "key"]])
+    return pd.Series(cls.reindex(idx).fillna(0).astype(int).to_numpy(), index=roads.index)
+
+
 def load_shelters(csv_path, area):
     """讀消防署收容所 CSV，留下新竹市、適用水災、在 area 範圍內的。去掉管理人個資。"""
     df = pd.read_csv(csv_path, encoding="utf-8-sig")

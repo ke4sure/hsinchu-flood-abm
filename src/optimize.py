@@ -41,8 +41,9 @@ def travel_minutes(model, groups):
     t = {}
     for g, r in groups.iterrows():
         speed = p["walk_speed_elderly"] if r.elderly else p["walk_speed_adult"]
-        t[g] = {j: model.dist[j][r.node] / speed / 60
-                for j in model.dist if r.node in model.dist[j]}
+        dist = getattr(model, "plan_dist", model.dist)    # 看預報時用安全路網的距離
+        t[g] = {j: dist[j][r.node] / speed / 60
+                for j in dist if r.node in dist[j]}
     return t
 
 
