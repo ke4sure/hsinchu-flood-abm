@@ -4,7 +4,7 @@
 
 An agent-based evacuation model on open government data, combining urban planning (land use, road networks, population) with industrial engineering (simulation, integer programming, scheduling). Water rises with the rain, roads close one by one, and 3,583 agents (1 agent = 10 people) try to reach 39 shelters.
 
-<!-- Drag outputs/abm_compare.mp4 into this line in GitHub's web editor to embed the video -->
+https://github.com/user-attachments/assets/a8426711-7f8e-4255-9afa-b8404e89118c
 
 *Left: strategy A (everyone heads to the nearest shelter). Right: strategy E (centrally planned assignment, forecast-aware routes, stay home if the route will flood). Red × = trapped outdoors by rising water; blue squares = waiting at home for rescue. Per-strategy videos: [`outputs/video_A.mp4`](outputs/video_A.mp4) … [`outputs/video_E.mp4`](outputs/video_E.mp4).*
 
