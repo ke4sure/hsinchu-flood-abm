@@ -24,27 +24,27 @@ Each strategy adds one measure to the one before it. The same 350 mm storm, the 
 ### A · Everyone heads to the nearest shelter
 *Today's default. People find out a shelter is full only when they get there, and some roads flood while they are still walking.*
 
-https://github.com/user-attachments/assets/f872d9d2-3cc5-45e1-80ee-db01c6c217bf
+https://github.com/user-attachments/assets/02158c3d-efef-4960-b7c6-c947885d22ca
 
 ### B · Book a shelter with an app when leaving
 *Nobody is turned away, but whoever leaves first takes the nearest places.*
 
-https://github.com/user-attachments/assets/3ba958ec-efa1-41f9-a4b2-43d5830930e2
+https://github.com/user-attachments/assets/9e7d21c7-07b6-485a-bb97-8e6bb665746e
 
 ### C · Shelters assigned in advance (integer programming)
 *Each group is sent to a shelter so that total walking time is minimised without exceeding any shelter's capacity.*
 
-https://github.com/user-attachments/assets/6159df9d-8575-491d-b29c-f23c5e650704
+https://github.com/user-attachments/assets/6240fd0c-ef39-4939-a3c7-a3635d3fb425
 
 ### D · C + forecast-aware routes + high-risk homes leave first
 *Routes use only roads that will not flood in this storm; households that will be cut off are told to leave first.*
 
-https://github.com/user-attachments/assets/169ed4bb-d54c-4b5b-92f2-ac1acc50c95e
+https://github.com/user-attachments/assets/ab84a23e-b3c4-4388-8d5c-991a7ec2ccaa
 
 ### E · D + stay home if the route will flood
 *Before leaving, each group checks whether its route can be finished before the water arrives (10-minute margin). If not, it stays home and moves upstairs.*
 
-https://github.com/user-attachments/assets/6a302f55-7b60-4105-9f8f-d3d39748a2ba
+https://github.com/user-attachments/assets/2555024e-40d7-4490-8dda-8a581fabd59a
 
 *Side-by-side A vs E: [`outputs/abm_compare.mp4`](outputs/abm_compare.mp4).*
 
