@@ -4,7 +4,20 @@
 
 An agent-based evacuation model on open government data, combining urban planning (land use, road networks, population) with industrial engineering (simulation, integer programming, scheduling). Water rises with the rain, roads close one by one, and 3,583 agents (1 agent = 10 people) try to reach 39 shelters.
 
-## Five strategies, one storm
+## At a glance
+
+![Five strategies compared](outputs/strategy_summary.png)
+
+*Five evacuation strategies for the same storm; each adds one measure to the one before. Red row = people caught outdoors by rising water. One run (seed 42); the videos below show each strategy, and the 10-seed averages are further down.*
+
+## Key findings
+
+1. **Planning removes the most dangerous outcome.** Under the current warning threshold, about 2,100 people are caught outdoors by rising water when everyone simply heads for the nearest shelter. Centrally assigned shelters, forecast-aware routes, and a "stay home if your route will flood" rule bring that to **0**.
+2. **Warning time matters more than any routing rule.** Issuing the evacuation order 45 minutes earlier cuts the number trapped from 3,580 to 890, whatever the strategy.
+3. **The remaining risk is concentrated and schedulable.** 620 people end up in homes flooded ≥ 0.5 m. With 6 rescue boats, an integer-programming schedule gets the priority group (aged 65+, single-storey homes) out in 64 minutes on average, against 90 minutes for a "go where most people are" rule.
+4. **Shelter shortage is about allocation, not capacity.** In the nearest-shelter baseline, 11 shelters overflow while 55,870 places stay empty elsewhere. Shadow prices show that four schools in the south-east (Guandong, Guangwu, Longshan and Keyuan) are where extra capacity saves the most walking time, about 20 person-minutes per bed.
+
+## Watch each strategy
 
 Each strategy adds one measure to the one before it. The same 350 mm storm, the same 35,830 residents; only the plan changes. Red × = trapped outdoors by rising water; blue squares = waiting at home for rescue.
 
@@ -33,18 +46,7 @@ https://github.com/user-attachments/assets/169ed4bb-d54c-4b5b-92f2-ac1acc50c95e
 
 https://github.com/user-attachments/assets/6a302f55-7b60-4105-9f8f-d3d39748a2ba
 
-### Summary
-
-![Five strategies compared](outputs/strategy_summary.png)
-
-*One run (seed 42). Side-by-side A vs E: [`outputs/abm_compare.mp4`](outputs/abm_compare.mp4).*
-
-## Key findings
-
-1. **Planning removes the most dangerous outcome.** Under the current warning threshold, about 2,100 people are caught outdoors by rising water when everyone simply heads for the nearest shelter. Centrally assigned shelters, forecast-aware routes, and a "stay home if your route will flood" rule bring that to **0**.
-2. **Warning time matters more than any routing rule.** Issuing the evacuation order 45 minutes earlier cuts the number trapped from 3,580 to 890, whatever the strategy.
-3. **The remaining risk is concentrated and schedulable.** 620 people end up in homes flooded ≥ 0.5 m. With 6 rescue boats, an integer-programming schedule gets the priority group (aged 65+, single-storey homes) out in 64 minutes on average, against 90 minutes for a "go where most people are" rule.
-4. **Shelter shortage is about allocation, not capacity.** In the nearest-shelter baseline, 11 shelters overflow while 55,870 places stay empty elsewhere. Shadow prices show that four schools in the south-east (Guandong, Guangwu, Longshan and Keyuan) are where extra capacity saves the most walking time, about 20 person-minutes per bed.
+*Side-by-side A vs E: [`outputs/abm_compare.mp4`](outputs/abm_compare.mp4).*
 
 ## Results across 10 random seeds
 
