@@ -1,5 +1,7 @@
 # Hsinchu Flood Evacuation ABM
 
+**English** ｜ [繁體中文](README.zh-TW.md)
+
 **When a 350 mm rainstorm hits Hsinchu City's East District, who gets trapped, and how many can better planning save?**
 
 An agent-based evacuation model on open government data, combining urban planning (land use, road networks, population) with industrial engineering (simulation, integer programming, scheduling). Water rises with the rain, roads close one by one, and 3,583 agents (1 agent = 10 people) try to reach 39 shelters.
@@ -64,7 +66,7 @@ Mean of 10 random seeds (departure times differ); the ranking A > B > C > D > E 
 
 | Who does not reach a shelter | Earlier warnings |
 | --- | --- |
-| ![Stranded by strategy](outputs/dyn_stranded.png) | ![Lead time](outputs/dyn_lead_time.png) |
+| ![Stranded by strategy](outputs/dyn_stranded_en.png) | ![Lead time](outputs/dyn_lead_time_en.png) |
 
 ## Rescue boats for those who stay home
 
@@ -77,7 +79,7 @@ People in homes flooded ≥ 0.5 m are grouped into 10 pickup sites. Boats launch
 | 6 | 4.3 h | **64 min** | 90 min |
 | 10 | 3.2 h | 47 min | 59 min |
 
-![Rescue boats](outputs/rescue_boats.png)
+![Rescue boats](outputs/rescue_boats_en.png)
 
 ## Static-flood analysis: shelter assignment and capacity
 
@@ -89,7 +91,7 @@ Before adding rising water, notebooks 06–08 study shelter assignment with the 
 
 | Walking-time distribution | Where to add capacity (shadow prices) |
 | --- | --- |
-| ![Histogram](outputs/abm_opt_hist.png) | ![Shadow price map](outputs/shadow_price_map.png) |
+| ![Histogram](outputs/abm_opt_hist_en.png) | ![Shadow price map](outputs/shadow_price_map_en.png) |
 
 ## How the model works
 
@@ -127,7 +129,7 @@ Before adding rising water, notebooks 06–08 study shelter assignment with the 
 | `09_dynamic_flood` | Rising water; strategies A–E; earlier warnings |
 | `10_rescue_robustness` | Rescue-boat scheduling; 10-seed robustness; sensitivity analysis |
 
-Code: `src/evac_model.py` (ABM), `src/optimize.py` (shelter assignment), `src/rescue.py` (boat scheduling), `src/rain.py` (hyetograph), `src/flood_tools.py` (GIS helpers), `src/make_video.py` (bilingual animations; `--en` or `--zh` for one language), `src/make_compare_video.py` and `src/make_summary_card.py`.
+Code: `src/evac_model.py` (ABM), `src/optimize.py` (shelter assignment), `src/rescue.py` (boat scheduling), `src/rain.py` (hyetograph), `src/flood_tools.py` (GIS helpers), `src/make_video.py` (bilingual animations; `--en` or `--zh` for one language), `src/make_compare_video.py`, `src/make_summary_card.py` and `src/make_figures_en.py` (English figures for this README).
 
 ## Assumptions and limitations
 
