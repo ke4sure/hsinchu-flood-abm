@@ -6,7 +6,7 @@ An agent-based evacuation model on open government data, combining urban plannin
 
 ## At a glance
 
-![Five strategies compared](outputs/strategy_summary.png)
+![Five strategies compared](outputs/strategy_summary_en.png)
 
 *Five evacuation strategies for the same storm; each adds one measure to the one before. Red row = people caught outdoors by rising water. One run (seed 42); the videos below show each strategy, and the 10-seed averages are further down.*
 

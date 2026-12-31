@@ -1,4 +1,6 @@
-"""五種策略的總結圖（和影片結尾同樣的風格）：outputs/strategy_summary.png，中英雙語
+"""五種策略的總結圖（和影片結尾同樣的風格）
+  outputs/strategy_summary.png      中英雙語（中文為主，給中文貼文用）
+  outputs/strategy_summary_en.png   純英文（README 用）
 用法（在 notebooks 資料夾，先跑完 09）：python ../src/make_summary_card.py
 """
 import sys
@@ -74,5 +76,50 @@ def draw(res, out):
     print("已存到", out)
 
 
+NAMES_EN = {"A": "Nearest shelter", "B": "App booking", "C": "Integer prog.", "D": "+ Forecast", "E": "+ Stay if unsafe"}
+
+
+def draw_en(res, out):
+    """純英文版。"""
+    W2, H2 = 1600, 660
+    buf = np.zeros((H2, W2, 4), dtype=np.uint8)
+    buf[...] = 255
+    surf = cairo.ImageSurface.create_for_data(memoryview(buf.reshape(-1)), cairo.FORMAT_ARGB32, W2, H2)
+    ctx = cairo.Context(surf)
+    T = mv.text
+    T(ctx, "One storm, five evacuation strategies", 60, 78, 38, mv.INK, bold=True)
+    T(ctx, "Hsinchu East District · 24 h, 350 mm · 35,830 people to evacuate · each strategy adds one measure",
+      60, 118, 20, mv.MUTED)
+    rows = [("Trapped outdoors", "route", "", RED), ("At home awaiting rescue", "home", "", mv.MUTED),
+            ("Reached a shelter", "arrived", "", mv.MUTED), ("Last arrival", "done", " min", mv.MUTED)]
+    x0, colw = 470, 220
+    for j, k in enumerate("ABCDE"):
+        x = x0 + j * colw + colw - 20
+        T(ctx, k, x, 190, 34, mv.BLUE if k == "E" else mv.INK, bold=True, anchor="right")
+        T(ctx, NAMES_EN[k], x, 222, 18, mv.BLUE if k == "E" else mv.MUTED, anchor="right")
+    for i, (lab, key, unit, col) in enumerate(rows):
+        y = 300 + i * 82
+        ctx.set_source_rgb(0.9, 0.89, 0.86); ctx.set_line_width(1)
+        ctx.move_to(60, y - 50); ctx.line_to(W2 - 60, y - 50); ctx.stroke()
+        T(ctx, lab, 60, y, 24, mv.INK if key == "route" else mv.MUTED, bold=key == "route")
+        vals = [res[k][key] for k in "ABCDE"]
+        for j, k in enumerate("ABCDE"):
+            x = x0 + j * colw + colw - 20
+            v = res[k][key]
+            if key == "route":
+                bw = (colw - 40) * v / max(vals)
+                ctx.rectangle(x - bw, y + 12, bw, 8); ctx.set_source_rgb(*RED); ctx.fill()
+            big = key == "route"
+            T(ctx, f"{v:,}{unit}", x, y, 30 if big else 24, RED if big else (mv.BLUE if k == "E" else mv.INK),
+              bold=big or k == "E", anchor="right")
+    T(ctx, "Trapped outdoors: the road was open when they left, then flooded above 0.5 m. "
+           "At home: roads were cut before leaving, or the route would flood, so they stayed upstairs.",
+      60, H2 - 40, 16, mv.FAINT)
+    plt.imsave(out, buf[..., [2, 1, 0]])
+    print("已存到", out)
+
+
 if __name__ == "__main__":
-    draw(results("../outputs"), "../outputs/strategy_summary.png")
+    r = results("../outputs")
+    draw(r, "../outputs/strategy_summary.png")
+    draw_en(r, "../outputs/strategy_summary_en.png")
